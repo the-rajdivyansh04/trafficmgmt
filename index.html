@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Driven Traffic Simulator</title>
+
+    <!-- Leaflet.js CSS for the map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+
+    <style>
+        /* Basic styling for the page and map */
+        body, html {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            font-family: "Inter", sans-serif;
+            background-color: #f8fafc; /* Light background for dashboard */
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            background-color: #f0f0f0;
+        }
+        /* Custom zoom controls styling */
+        #zoom-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .zoom-button {
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            width: 40px;
+            height: 40px;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #374151;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: all 0.2s ease;
+        }
+        .zoom-button:hover {
+            background-color: #f9fafb;
+            border-color: #d1d5db;
+        }
+        .zoom-button:focus {
+            outline: 2px solid #2563eb;
+            outline-offset: 2px;
+        }
+        .zoom-button:active {
+            background-color: #e5e7eb;
+        }
+        /* Styling for the notification popup */
+        #notification-container {
+            position: fixed;
+            bottom: -100px; /* Start off-screen */
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 12px 24px;
+            background-color: #ffffff; /* White background for light theme */
+            color: #111827; /* Dark text color */
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            z-index: 1000;
+            transition: bottom 0.5s ease-in-out;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        /* The show class will be added via JS to display the notification */
+        #notification-container.show {
+            bottom: 20px;
+        }
+        /* Icon styling within the notification */
+        .notification-icon {
+            font-size: 1.5rem;
+        }
+        /* Refresh button styling */
+        #refresh-button {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1001;
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            width: 42px;
+            height: 42px;
+            border-radius: 9999px;
+            font-size: 0;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #refresh-button:hover {
+            background-color: #1d4ed8;
+        }
+        #refresh-button:focus {
+            outline: 2px solid #ffffff;
+            outline-offset: 2px;
+        }
+
+        /* Dashboard container styling */
+        .dashboard-container {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #f8fafc;
+        }
+        .map-container {
+            position: relative;
+            width: 70%;
+            height: 70%;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e2e8f0;
+        }
+    </style>
+    <!-- Google Fonts for a modern look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Dashboard container -->
+    <div class="dashboard-container">
+        <div class="map-container">
+            <!-- The div where the map will be rendered -->
+            <div id="map" role="application" aria-label="Interactive traffic heatmap of Bhubaneswar"></div>
+        </div>
+    </div>
+
+    <!-- Manual refresh button -->
+    <button id="refresh-button" title="Refresh heatmap" aria-label="Refresh traffic heatmap data">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"></path>
+            <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"></path>
+        </svg>
+    </button>
+
+    <!-- Custom zoom controls -->
+    <div id="zoom-controls" role="group" aria-label="Map zoom controls">
+        <button id="zoom-in" class="zoom-button" aria-label="Zoom in" title="Zoom in">+</button>
+        <button id="zoom-out" class="zoom-button" aria-label="Zoom out" title="Zoom out">-</button>
+    </div>
+
+
+
+    <!-- The container for pop-up notifications -->
+    <div id="notification-container" role="alert" aria-live="assertive" aria-label="Traffic notifications">
+        <span class="notification-icon" id="notification-icon" aria-hidden="true"></span>
+        <span id="notification-message"></span>
+    </div>
+
+    <!-- Leaflet.js and Leaflet.heat libraries -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+    <script>
+        window.onload = function() {
+            // --- 1. INITIALIZE THE MAP ---
+            // Define strict geographical boundaries for Bhubaneswar city only
+            const corner1 = L.latLng(20.20, 85.75); // South-West corner (tighter bounds)
+            const corner2 = L.latLng(20.40, 85.90); // North-East corner (tighter bounds)
+            const bounds = L.latLngBounds(corner1, corner2);
+
+            // Set the map center to Bhubaneswar, India, with strict city limits
+            const map = L.map("map", {
+                center: [20.2961, 85.8245],
+                zoom: 13,
+                maxBounds: bounds, // Restricts panning outside of the defined bounds
+                maxBoundsViscosity: 1.0, // Prevents panning outside bounds completely
+                minZoom: 12,       // Prevents zooming out too far (city level)
+                maxZoom: 18,       // Allows detailed zoom within city
+                zoomControl: false // We will add a custom-positioned zoom control
+            });
+
+            // Using OpenStreetMap for the base map tiles. It is free and open.
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution: "© <a href=\"http://www.openstreetmap.org/copyright\">OpenStreetMap</a>"
+            }).addTo(map);
+
+            // --- 2. GENERATE SIMULATED TRAFFIC DATA: MAIN AREAS ONLY ---
+            // Define main commercial/traffic-heavy areas within Bhubaneswar city limits
+            const mainAreas = [
+                { name: "Janpath & Secretariat",   bounds: { latMin: 20.275, latMax: 20.315, lonMin: 85.810, lonMax: 85.845 } },
+                { name: "Rasulgarh & Mancheswar",  bounds: { latMin: 20.290, latMax: 20.325, lonMin: 85.845, lonMax: 85.885 } },
+                { name: "Jaydev Vihar & Nayapalli",bounds: { latMin: 20.300, latMax: 20.335, lonMin: 85.800, lonMax: 85.835 } },
+                { name: "Patia & KIIT",            bounds: { latMin: 20.340, latMax: 20.375, lonMin: 85.805, lonMax: 85.855 } },
+                { name: "Saheed Nagar & Master Canteen", bounds: { latMin: 20.280, latMax: 20.305, lonMin: 85.830, lonMax: 85.860 } },
+                { name: "Khandagiri & Baramunda",  bounds: { latMin: 20.245, latMax: 20.270, lonMin: 85.780, lonMax: 85.805 } },
+                { name: "Chandrasekharpur Core",   bounds: { latMin: 20.345, latMax: 20.370, lonMin: 85.810, lonMax: 85.840 } },
+                { name: "Old Town & Lingaraj",     bounds: { latMin: 20.225, latMax: 20.255, lonMin: 85.820, lonMax: 85.845 } }
+            ];
+
+            function randomPointInBounds(bounds) {
+                const lat = bounds.latMin + Math.random() * (bounds.latMax - bounds.latMin);
+                const lon = bounds.lonMin + Math.random() * (bounds.lonMax - bounds.lonMin);
+                return [lat, lon];
+            }
+
+            function generateStaticPointsInAreas(areas) {
+                const points = [];
+                areas.forEach(area => {
+                    // Density per area; larger or busier areas get more points
+                    const base = 650;
+                    const variance = Math.floor(Math.random() * 200);
+                    const numPoints = base + variance;
+                    for (let i = 0; i < numPoints; i++) {
+                        points.push(randomPointInBounds(area.bounds));
+                    }
+                });
+                return points;
+            }
+
+            // Boosted intensity distribution to increase visibility
+            function boostedRandomIntensity() {
+                const r = Math.random();
+                if (r < 0.30) return 0.40 + Math.random() * 0.18; // greener lows: 0.40-0.58
+                if (r < 0.70) return 0.65 + Math.random() * 0.18; // stronger yellows: 0.65-0.83
+                return 0.90 + Math.random() * 0.10;               // vivid reds: 0.90-1.00
+            }
+
+            function buildHeatDataFromAreaPoints(staticPoints) {
+                const data = [];
+                for (let i = 0; i < staticPoints.length; i++) {
+                    const [lat, lon] = staticPoints[i];
+                    data.push([lat, lon, boostedRandomIntensity()]);
+                }
+                return data;
+            }
+
+            // Create fixed points inside main areas only
+            const staticAreaPoints = generateStaticPointsInAreas(mainAreas);
+
+            // Create heat layer with boosted colors
+            let heatLayer = L.heatLayer(buildHeatDataFromAreaPoints(staticAreaPoints), {
+                radius: 24,
+                blur: 30,
+                maxZoom: 18,
+                max: 1.0,
+                gradient: {
+                    0.00: "hsl(120, 90%, 35%)",  // Green (low)
+                    0.60: "hsl(55, 100%, 50%)",  // Yellow (moderate)
+                    0.90: "hsl(0, 100%, 45%)"    // Red (high)
+                }
+            }).addTo(map);
+
+
+
+            // --- CUSTOM ZOOM CONTROLS ---
+            const zoomInBtn = document.getElementById("zoom-in");
+            const zoomOutBtn = document.getElementById("zoom-out");
+            
+            zoomInBtn.addEventListener("click", () => {
+                map.zoomIn();
+            });
+            
+            zoomOutBtn.addEventListener("click", () => {
+                map.zoomOut();
+            });
+            
+
+
+            // --- 3. COORDINATE MAPPING FUNCTIONALITY ---
+
+            // Add click event listener to map with marker toggle functionality
+            let currentMarker = null; // Store reference to current marker
+            let currentCircle = null; // Store reference to current circle
+            let lastClickedLocation = null; // Store last clicked coordinates
+            const clickTolerance = 0.0001; // Tolerance for considering same location (about 11 meters)
+            
+            map.on("click", function(e) {
+                const lat = e.latlng.lat.toFixed(6);
+                const lng = e.latlng.lng.toFixed(6);
+                const currentLocation = [parseFloat(lat), parseFloat(lng)];
+                
+                // Check if clicking on the same location as before
+                if (lastClickedLocation && currentMarker) {
+                    const latDiff = Math.abs(currentLocation[0] - lastClickedLocation[0]);
+                    const lngDiff = Math.abs(currentLocation[1] - lastClickedLocation[1]);
+                    
+                    if (latDiff < clickTolerance && lngDiff < clickTolerance) {
+                        // Same location clicked - remove marker and circle
+                        map.removeLayer(currentMarker);
+                        if (currentCircle) {
+                            map.removeLayer(currentCircle);
+                            currentCircle = null;
+                        }
+                        currentMarker = null;
+                        lastClickedLocation = null;
+                        return;
+                    }
+                }
+                
+                // Different location or no existing marker - add/update marker
+                
+                // Remove previous marker and circle if they exist
+                if (currentMarker) {
+                    map.removeLayer(currentMarker);
+                }
+                if (currentCircle) {
+                    map.removeLayer(currentCircle);
+                    currentCircle = null;
+                }
+                
+                // Add new marker at clicked location
+                currentMarker = L.marker([lat, lng]).addTo(map)
+                    .bindPopup(`Coordinates: ${lat}, ${lng}`)
+                    .openPopup();
+                
+                // Store the clicked location
+                lastClickedLocation = currentLocation;
+            });
+
+            // Add double-click event listener for 1km radius circle
+            map.on("dblclick", function(e) {
+                const lat = e.latlng.lat;
+                const lng = e.latlng.lng;
+                
+                // Remove existing circle if it exists
+                if (currentCircle) {
+                    map.removeLayer(currentCircle);
+                }
+                
+                // Create 1km radius circle (1000 meters)
+                currentCircle = L.circle([lat, lng], {
+                    color: '#2563eb',
+                    fillColor: '#3b82f6',
+                    fillOpacity: 0.2,
+                    weight: 2,
+                    opacity: 0.8,
+                    radius: 1000 // 1km radius in meters
+                }).addTo(map);
+                
+
+                
+                // Remove previous marker if it exists and add new one
+                if (currentMarker) {
+                    map.removeLayer(currentMarker);
+                }
+                
+                currentMarker = L.marker([lat, lng]).addTo(map)
+                    .bindPopup(`Coordinates: ${lat.toFixed(6)}, ${lng.toFixed(6)}<br>1km radius highlighted`)
+                    .openPopup();
+                
+                lastClickedLocation = [lat, lng];
+            });
+
+
+
+            // Manual refresh wiring
+            const refreshBtn = document.getElementById("refresh-button");
+            function refreshHeatmapIntensities() {
+                const newData = buildHeatDataFromAreaPoints(staticAreaPoints);
+                heatLayer.setLatLngs(newData);
+            }
+            refreshBtn.addEventListener("click", refreshHeatmapIntensities);
+            
+
+
+            // Auto-refresh with randomized 10-15s interval
+            function startAutoRefreshLoop() {
+                const delay = 10000 + Math.floor(Math.random() * 5000); // 10–15s
+                setTimeout(() => {
+                    refreshHeatmapIntensities();
+                    startAutoRefreshLoop();
+                }, delay);
+            }
+            startAutoRefreshLoop();
+
+            // --- 4. SETUP NOTIFICATIONS ---
+            setupNotifications();
+        };
+        
+        // --- 5. NOTIFICATION SYSTEM LOGIC ---
+        function setupNotifications() {
+            const notificationContainer = document.getElementById("notification-container");
+            const notificationMessage = document.getElementById("notification-message");
+            const notificationIcon = document.getElementById("notification-icon");
+            let notificationTimer;
+
+            const notifications = [
+                { message: "High traffic congestion reported on Janpath Road.", icon: "🚦" },
+                { message: "Weather Alert: Heavy rainfall expected near KIIT Square.", icon: "🌧️" },
+                { message: "Accident reported near Rasulgarh Square. Please use alternate routes.", icon: "⚠️" },
+                { message: "Road closure on Cuttack-Puri Road for an event.", icon: "🚧" },
+                { message: "Breakdown reported near Khandagiri. Expect delays.", icon: "🛠️" },
+                { message: "Signal failure at Jaydev Vihar Square. Traffic personnel on duty.", icon: "🚨" },
+                { message: "VIP movement near Secretariat. Temporary lane restrictions.", icon: "🚔" },
+                { message: "Festival procession in Old Town. Diversions in place.", icon: "🎉" },
+                { message: "Road work on Nandankanan Road. Please drive slowly.", icon: "👷" },
+                { message: "Fog advisory for early hours. Maintain safe distance.", icon: "🌫️" },
+                { message: "Construction causing delays near Patia Square.", icon: "🏗️" },
+                { message: "Parking full near railway station. Use alternate parking.", icon: "🅿️" },
+                { message: "Fuel spill cleared near Baramunda. Traffic normalizing.", icon: "🧯" },
+                { message: "Marathon route active this morning. Several roads closed.", icon: "🏃" }
+            ];
+
+            function showNotification(message, icon) {
+                if (notificationTimer) clearTimeout(notificationTimer);
+                
+                notificationMessage.textContent = message;
+                notificationIcon.textContent = icon;
+                notificationContainer.classList.add("show");
+                
+                // Announce to screen readers
+                notificationContainer.setAttribute('aria-label', `Traffic alert: ${message}`);
+
+                notificationTimer = setTimeout(() => {
+                    notificationContainer.classList.remove("show");
+                }, 5000);
+            }
+
+            setInterval(() => {
+                const randomNotification = notifications[Math.floor(Math.random() * notifications.length)];
+                showNotification(randomNotification.message, randomNotification.icon);
+            }, 15000);
+
+            setTimeout(() => {
+                showNotification("Simulated traffic heatmap is now active!", "✅");
+            }, 1500);
+        }
+    </script>
+</body>
+</html>' > index.html
